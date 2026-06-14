@@ -88,3 +88,16 @@ set_tests_properties(sql_schema PROPERTIES
   ENVIRONMENT_MODIFICATION
     "PATH=path_list_prepend:C:/Qt/6.9.3/mingw_64/bin;PATH=path_list_prepend:C:/Qt/Tools/mingw1310_64/bin"
 )
+
+add_executable(test_journey_booking_service
+  tests/test_journey_booking_service.cpp
+  journey_booking_service.cpp
+  journey_search_service.cpp
+)
+target_include_directories(test_journey_booking_service PRIVATE ".")
+target_link_libraries(test_journey_booking_service PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME journey_booking_service COMMAND test_journey_booking_service)
+set_tests_properties(journey_booking_service PROPERTIES
+  ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:C:/Qt/6.9.3/mingw_64/bin;PATH=path_list_prepend:C:/Qt/Tools/mingw1310_64/bin"
+)
