@@ -101,6 +101,11 @@ void AdminWindow::onNavClicked(int index) {
 void AdminWindow::onTableContextMenu(const QPoint &pos) {
     QTableWidget* table = qobject_cast<QTableWidget*>(sender());
     if (!table) return;
+    if (table == ui->m_allOrdersTable) {
+        QMessageBox::information(this, "Journey protected",
+                                 "Journey segments cannot be edited or deleted individually.");
+        return;
+    }
 
     QTableWidgetItem* item = table->itemAt(pos);
     if (!item) return;
@@ -141,8 +146,12 @@ void AdminWindow::loadFlights() {
     if (!db.open()) return;
 
     QSqlQuery q(db);
-    q.exec("SELECT id, flight_code, airline, origin, destination, dep_time, arr_time, model, price, status "
-           "FROM flights ORDER BY dep_time DESC");
+    q.exec("SELECT f.id, f.flight_code, f.airline, oa.airport_code, "
+           "da.airport_code, f.dep_time, f.arr_time, f.model, f.price, f.status "
+           "FROM flights f "
+           "JOIN airports oa ON oa.id=f.origin_airport_id "
+           "JOIN airports da ON da.id=f.destination_airport_id "
+           "ORDER BY f.dep_time DESC");
 
     ui->m_flightTable->setRowCount(0);
     int row = 0;
@@ -251,6 +260,24 @@ void AdminWindow::onCommitFlight() {
     if (db.open()) {
         QSqlQuery q(db);
 
+        auto resolveAirportId = [&db](const QString& value) {
+            QSqlQuery airportQuery(db);
+            airportQuery.prepare("SELECT id FROM airports "
+                                 "WHERE airport_code=:value OR city_name=:value "
+                                 "ORDER BY airport_code LIMIT 1");
+            airportQuery.bindValue(":value", value);
+            return (airportQuery.exec() && airportQuery.next())
+                       ? airportQuery.value(0).toInt() : -1;
+        };
+        const int originAirportId = resolveAirportId(fixedOri);
+        const int destinationAirportId = resolveAirportId(fixedDest);
+        if (originAirportId < 0 || destinationAirportId < 0) {
+            QMessageBox::warning(this, "Airport required",
+                                 "Enter a known airport code or airport city.");
+            db.close();
+            return;
+        }
+
         // 航班号查重
         QSqlQuery checkQ(db);
         QString checkSql = "SELECT id FROM flights WHERE flight_code = :code";
@@ -268,17 +295,17 @@ void AdminWindow::onCommitFlight() {
 
         // 准备 SQL 语句
         if (m_editingFlightId == -1) {
-            q.prepare("INSERT INTO flights (flight_code, airline, origin, destination, dep_time, arr_time, model, price, status) "
+            q.prepare("INSERT INTO flights (flight_code, airline, origin_airport_id, destination_airport_id, dep_time, arr_time, model, price, status) "
                       "VALUES (:c, :a, :o, :d, :dt, :at, :m, :p, :s)");
         } else {
-            q.prepare("UPDATE flights SET flight_code=:c, airline=:a, origin=:o, destination=:d, dep_time=:dt, arr_time=:at, model=:m, price=:p, status=:s WHERE id=:id");
+            q.prepare("UPDATE flights SET flight_code=:c, airline=:a, origin_airport_id=:o, destination_airport_id=:d, dep_time=:dt, arr_time=:at, model=:m, price=:p, status=:s WHERE id=:id");
             q.bindValue(":id", m_editingFlightId);
         }
 
         q.bindValue(":c", code);
         q.bindValue(":a", airline);
-        q.bindValue(":o", fixedOri);
-        q.bindValue(":d", fixedDest);
+        q.bindValue(":o", originAirportId);
+        q.bindValue(":d", destinationAirportId);
         q.bindValue(":dt", depDateTime);
         q.bindValue(":at", arrDateTime);
         q.bindValue(":m", ui->m_inputModel->text());
@@ -366,12 +393,16 @@ void AdminWindow::loadAllOrders() {
     if (!db.open()) return;
 
     QSqlQuery q(db);
-    q.exec("SELECT b.id, u.username, b.order_number, f.flight_code, f.airline, f.origin, f.destination, "
-           "b.seat_row, b.seat_col, b.price, b.status, b.booking_time "
+    q.exec("SELECT b.id, u.username, j.journey_number, f.flight_code, f.airline, "
+           "oa.airport_code, da.airport_code, b.seat_row, b.seat_col, b.price, "
+           "j.status, j.booking_time "
            "FROM bookings b "
-           "LEFT JOIN users u ON b.user_id = u.id "
+           "JOIN journeys j ON j.id=b.journey_id AND b.revision=j.current_revision "
+           "LEFT JOIN users u ON j.user_id = u.id "
            "LEFT JOIN flights f ON b.flight_id = f.id "
-           "ORDER BY b.id DESC");
+           "LEFT JOIN airports oa ON oa.id=f.origin_airport_id "
+           "LEFT JOIN airports da ON da.id=f.destination_airport_id "
+           "ORDER BY j.id DESC, b.segment_order");
 
     ui->m_allOrdersTable->setRowCount(0);
     int row = 0;
@@ -398,9 +429,11 @@ void AdminWindow::loadAllOrders() {
 
         ui->m_allOrdersTable->setItem(row, 3, newItem(q.value(5).toString() + " -> " + q.value(6).toString()));
 
+        const bool seatUnselected = q.value(7).isNull() || q.value(8).isNull();
         int seatR = q.value(7).toInt();
         int seatC = q.value(8).toInt();
-        QString seatDisplay = (seatR == -1 || seatC == -1) ? "未选座" : QString::number(seatR) + "排" + QChar('A' + seatC);
+        QString seatDisplay = seatUnselected ? "Not selected"
+                                             : QString::number(seatR) + " / " + QChar('A' + seatC);
         ui->m_allOrdersTable->setItem(row, 4, newItem(seatDisplay));
         ui->m_allOrdersTable->setItem(row, 5, newItem("¥" + q.value(9).toString()));
 
@@ -434,6 +467,10 @@ void AdminWindow::loadAllOrders() {
 }
 
 void AdminWindow::onCommitOrder() {
+    QMessageBox::information(this, "Journey protected",
+                             "Create, refund, or reschedule complete journeys from the user workflow.");
+    return;
+
     QString username = ui->m_ordInputUser->text().trimmed();
     QString flightCode = ui->m_ordInputFlight->text().trimmed();
     QString priceStr = ui->m_ordInputPrice->text().trimmed();

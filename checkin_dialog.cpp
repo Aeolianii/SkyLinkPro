@@ -211,12 +211,15 @@ void CheckInDialog::loadOccupiedSeats() {
     if (!db.open()) return;
 
     QSqlQuery q(db);
-    q.prepare("SELECT seat_row, seat_col FROM bookings WHERE flight_id = :fid AND status != 'Cancelled' AND id != :bid");
+    q.prepare("SELECT seat_row, seat_col FROM bookings WHERE flight_id = :fid "
+              "AND status NOT IN ('Refunded', 'Replaced') AND id != :bid "
+              "AND seat_row IS NOT NULL AND seat_col IS NOT NULL");
     q.bindValue(":fid", m_flightId);
     q.bindValue(":bid", m_bookingId);
     q.exec();
 
     while(q.next()) {
+        if (q.value(0).isNull() || q.value(1).isNull()) continue;
         int r = q.value(0).toInt();
         int c = q.value(1).toInt();
         QString key = QString("%1_%2").arg(r).arg(c);

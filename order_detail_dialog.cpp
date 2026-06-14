@@ -3,11 +3,13 @@
 
 #include "flight_service.h"
 #include "reschedule_dialog.h"
+#include "checkin_dialog.h"
 
 #include <QGraphicsDropShadowEffect>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
 
 namespace {
 QString journeyRoute(const JourneySummary& journey) {
@@ -83,6 +85,30 @@ void OrderDetailDialog::updateUI() {
     ui->lblSeat->setText(QString("%1 segment(s)").arg(m_journey.segments.size()));
     ui->btnContainer->setVisible(active);
     ui->btnReschedule->setEnabled(active && m_journey.rescheduleCount == 0);
+
+    const QList<QPushButton*> oldCheckInButtons =
+        ui->btnContainer->findChildren<QPushButton*>("segmentCheckIn");
+    for (QPushButton* button : oldCheckInButtons) delete button;
+    if (active && ui->btnContainer->layout()) {
+        for (const JourneySegment& segment : m_journey.segments) {
+            if (segment.seatRow.has_value() ||
+                segment.flight.departure <= QDateTime::currentDateTime()) {
+                continue;
+            }
+            auto* button = new QPushButton(
+                QString("Check in %1").arg(segment.flight.code), ui->btnContainer);
+            button->setObjectName("segmentCheckIn");
+            connect(button, &QPushButton::clicked, this, [this, segment]() {
+                CheckInDialog dialog(segment.flight.id, segment.bookingId, this);
+                if (dialog.exec() == QDialog::Accepted) {
+                    loadData();
+                    updateUI();
+                    emit orderUpdated();
+                }
+            });
+            ui->btnContainer->layout()->addWidget(button);
+        }
+    }
 
     if (!m_journey.legs.isEmpty()) {
         ui->lblOrigin->setText(m_journey.legs.first().origin.code);
