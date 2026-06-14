@@ -14,7 +14,8 @@ set(PROJECT_SOURCES
 )
 
 # 匹配你的Qt6版本
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets Sql)
+find_package(Qt6 REQUIRED COMPONENTS Core Widgets Sql Test)
+include(CTest)
 
 #set(APP_ICON_RESOURCE_WINDOWS "${CMAKE_CURRENT_SOURCE_DIR}/logo.ico")
 # 直接写根目录的文件名（因为文件都在根目录，不用加任何文件夹）
@@ -65,3 +66,15 @@ target_link_libraries(SkyLinkPro PRIVATE Qt6::Core Qt6::Widgets Qt6::Sql)
 
 # 头文件在根目录，所以包含当前目录
 target_include_directories(SkyLinkPro PRIVATE ".")
+
+add_executable(test_journey_search
+  tests/test_journey_search.cpp
+  journey_search_service.cpp
+)
+target_include_directories(test_journey_search PRIVATE ".")
+target_link_libraries(test_journey_search PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME journey_search COMMAND test_journey_search)
+set_tests_properties(journey_search PROPERTIES
+  ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:C:/Qt/6.9.3/mingw_64/bin;PATH=path_list_prepend:C:/Qt/Tools/mingw1310_64/bin"
+)
