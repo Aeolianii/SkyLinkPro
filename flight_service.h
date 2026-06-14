@@ -7,6 +7,7 @@
 #include <QVariantMap>
 #include <QRandomGenerator>
 #include "db_conn.h"
+#include "journey_models.h"
 
 struct OrderDTO {
     int id;
@@ -25,6 +26,15 @@ struct OrderDTO {
 
 class FlightService {
 public:
+    static QList<JourneyPlan> searchJourneys(
+        const QString& fromCity, const QString& toCity, const QDate& date,
+        bool allowTransfers, JourneySortMode sortMode);
+    static OperationResult bookJourney(const BookingRequest& request);
+    static QList<JourneySummary> getUserJourneys(int userId);
+    static OperationResult refundJourney(int journeyId, int userId);
+    static OperationResult rescheduleJourney(int journeyId, int userId,
+                                             const QList<int>& newFlightIds);
+
     static QList<QVariantMap> searchFlights(const QString& from, const QString& to, const QDate& date);
     static QList<QVariantMap> searchTransitFlights(const QString& from, const QString& to, const QDate& date);
     static double getMinPrice(const QString& from, const QString& to, const QDate& date);

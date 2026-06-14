@@ -8,6 +8,7 @@ class SqlSchemaTest : public QObject {
 private slots:
     void resetScriptDefinesJourneySchema();
     void repositoryUsesAtomicSql();
+    void flightServiceLoadsAirportCandidates();
 };
 
 void SqlSchemaTest::resetScriptDefinesJourneySchema() {
@@ -57,6 +58,26 @@ void SqlSchemaTest::repositoryUsesAtomicSql() {
     for (const QString& fragment : required) {
         QVERIFY2(source.contains(fragment),
                  qPrintable("Missing repository fragment: " + fragment));
+    }
+}
+
+void SqlSchemaTest::flightServiceLoadsAirportCandidates() {
+    QFile file(QStringLiteral(SKYLINK_SOURCE_DIR) + "/flight_service.cpp");
+    QVERIFY2(file.open(QIODevice::ReadOnly | QIODevice::Text),
+             qPrintable(file.errorString()));
+    QString source = QString::fromUtf8(file.readAll()).toUpper();
+
+    const QStringList required{
+        "JOIN AIRPORTS",
+        "ORIGIN_AIRPORT_ID",
+        "DESTINATION_AIRPORT_ID",
+        "STATUS <> 'CANCELLED'",
+        "JOURNEYSEARCHSERVICE::SEARCH",
+        "JOURNEYBOOKINGSERVICE::BOOK"
+    };
+    for (const QString& fragment : required) {
+        QVERIFY2(source.contains(fragment),
+                 qPrintable("Missing flight service fragment: " + fragment));
     }
 }
 
