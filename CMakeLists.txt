@@ -78,3 +78,13 @@ set_tests_properties(journey_search PROPERTIES
   ENVIRONMENT_MODIFICATION
     "PATH=path_list_prepend:C:/Qt/6.9.3/mingw_64/bin;PATH=path_list_prepend:C:/Qt/Tools/mingw1310_64/bin"
 )
+
+add_executable(test_sql_schema tests/test_sql_schema.cpp)
+target_link_libraries(test_sql_schema PRIVATE Qt6::Core Qt6::Test)
+target_compile_definitions(test_sql_schema
+  PRIVATE SKYLINK_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME sql_schema COMMAND test_sql_schema)
+set_tests_properties(sql_schema PROPERTIES
+  ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:C:/Qt/6.9.3/mingw_64/bin;PATH=path_list_prepend:C:/Qt/Tools/mingw1310_64/bin"
+)
