@@ -6,9 +6,11 @@
 #include <QButtonGroup>
 #include <QPoint>
 #include <QHBoxLayout>
+#include <QComboBox>
 
 #include "login_dialog.h"
 #include "db_conn.h"
+#include "journey_models.h"
 
 // 命名空间声明，对应 .ui 文件生成的类
 namespace Ui {
@@ -35,7 +37,7 @@ private slots:
     void onSearchFlights();
 
     // 点击“选座购票”或“特惠抢票”时触发
-    void onPreBookClicked(const QString& flightId, const QString& flightCode, double price, const QDateTime& depTime);
+    void onPreBookClicked(const JourneyPlan& plan);
 
     void onSearchStatus();
     void onBackToSearch(); // 返回搜索表单页
@@ -50,6 +52,7 @@ private:
     QButtonGroup* m_navGroup;
     QHBoxLayout* m_recLayout;    // 热门推荐的布局管理器
     QHBoxLayout* m_dateBarLayout;// 日期条的布局管理器
+    QComboBox* m_sortCombo = nullptr;
 
     // 初始化方法
     void initUI(); // 做额外的 UI 配置（如阴影、动态布局初始化）
