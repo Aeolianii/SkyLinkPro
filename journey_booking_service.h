@@ -10,6 +10,13 @@ public:
     static OperationResult book(const BookingRequest& request,
                                 JourneyRepository& repository,
                                 const QDateTime& now);
+    static OperationResult refundJourney(int journeyId, int userId,
+                                         JourneyRepository& repository,
+                                         const QDateTime& now);
+    static OperationResult rescheduleJourney(int journeyId, int userId,
+                                             const QList<int>& newFlightIds,
+                                             JourneyRepository& repository,
+                                             const QDateTime& now);
 };
 
 #endif

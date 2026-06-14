@@ -11,7 +11,13 @@ public:
     bool hasExisting = false;
     bool failDeduct = false;
     bool failCommit = false;
+    bool failCredit = false;
+    bool failMark = false;
+    bool failReplace = false;
     int failSegmentOrder = -1;
+    JourneySummary loadedJourney;
+    double creditedAmount = 0.0;
+    double deductedAmount = 0.0;
 
     bool begin(QString&) override { calls << "begin"; return true; }
     bool rollback(QString&) override { calls << "rollback"; return true; }
@@ -26,9 +32,10 @@ public:
         legs = lockedLegs;
         return true;
     }
-    bool deductBalance(int, double, QString& error) override {
+    bool deductBalance(int, double amount, QString& error) override {
         calls << "deductBalance";
         if (failDeduct) error = "Insufficient balance";
+        deductedAmount = failDeduct ? 0.0 : amount;
         return !failDeduct;
     }
     bool insertJourney(const BookingRequest&, double, int& journeyId,
@@ -43,11 +50,26 @@ public:
         if (order == failSegmentOrder) error = "Segment insertion failed";
         return order != failSegmentOrder;
     }
-    bool loadJourneyForUpdate(int, JourneySummary&, QString&) override { return false; }
-    bool markJourneyAndSegments(int, const QString&, QString&) override { return false; }
-    bool creditBalance(int, double, QString&) override { return false; }
-    bool replaceJourneySegments(int, const QList<FlightLeg>&, double, QString&) override {
-        return false;
+    bool loadJourneyForUpdate(int, JourneySummary& journey, QString&) override {
+        calls << "loadJourney";
+        journey = loadedJourney;
+        return loadedJourney.id != 0;
+    }
+    bool markJourneyAndSegments(int, const QString&, QString& error) override {
+        calls << "markJourneyAndSegments";
+        if (failMark) error = "Mark failed";
+        return !failMark;
+    }
+    bool creditBalance(int, double amount, QString& error) override {
+        calls << "creditBalance";
+        creditedAmount = amount;
+        if (failCredit) error = "Credit failed";
+        return !failCredit;
+    }
+    bool replaceJourneySegments(int, const QList<FlightLeg>&, double, QString& error) override {
+        calls << "replaceJourneySegments";
+        if (failReplace) error = "Replace failed";
+        return !failReplace;
     }
 };
 
@@ -60,6 +82,11 @@ private slots:
     void stopsWhenBalanceDeductionFails();
     void returnsFailureWhenCommitFails();
     void returnsExistingJourneyForRepeatedRequest();
+    void refundsEverySegmentAsOneJourney();
+    void rollsBackRefundWhenCreditFails();
+    void reschedulesWholeJourneyAndChargesDifference();
+    void refundsDifferenceWhenReplacementIsCheaper();
+    void rejectsSecondReschedule();
 
 private:
     static QDateTime now();
@@ -160,6 +187,90 @@ void JourneyBookingServiceTest::returnsExistingJourneyForRepeatedRequest() {
     QCOMPARE(result.journeyId, 88);
     QCOMPARE(result.chargedAmount, 0.0);
     QCOMPARE(repository.calls, QStringList({"begin", "findByRequest", "commit"}));
+}
+
+void JourneyBookingServiceTest::refundsEverySegmentAsOneJourney() {
+    FakeJourneyRepository repository;
+    repository.loadedJourney.id = 42;
+    repository.loadedJourney.totalPrice = 1200;
+    repository.loadedJourney.status = "Paid";
+    repository.loadedJourney.legs = validLegs();
+
+    OperationResult result =
+        JourneyBookingService::refundJourney(42, 7, repository, now());
+
+    QVERIFY(result.ok);
+    QCOMPARE(repository.creditedAmount, 1080.0);
+    QCOMPARE(repository.calls, QStringList({
+        "begin", "loadJourney", "markJourneyAndSegments",
+        "creditBalance", "commit"
+    }));
+}
+
+void JourneyBookingServiceTest::rollsBackRefundWhenCreditFails() {
+    FakeJourneyRepository repository;
+    repository.loadedJourney.id = 42;
+    repository.loadedJourney.totalPrice = 1200;
+    repository.loadedJourney.status = "Paid";
+    repository.loadedJourney.legs = validLegs();
+    repository.failCredit = true;
+
+    OperationResult result =
+        JourneyBookingService::refundJourney(42, 7, repository, now());
+
+    QVERIFY(!result.ok);
+    QCOMPARE(repository.calls.last(), QString("rollback"));
+}
+
+void JourneyBookingServiceTest::reschedulesWholeJourneyAndChargesDifference() {
+    FakeJourneyRepository repository;
+    repository.loadedJourney.id = 42;
+    repository.loadedJourney.totalPrice = 1000;
+    repository.loadedJourney.status = "Paid";
+    repository.loadedJourney.legs = validLegs();
+    repository.lockedLegs = validLegs();
+    repository.lockedLegs[0].price = 700;
+    repository.lockedLegs[1].price = 700;
+
+    OperationResult result = JourneyBookingService::rescheduleJourney(
+        42, 7, {11, 12}, repository, now());
+
+    QVERIFY(result.ok);
+    QCOMPARE(result.chargedAmount, 400.0);
+    QVERIFY(repository.calls.contains("deductBalance"));
+    QVERIFY(repository.calls.contains("replaceJourneySegments"));
+}
+
+void JourneyBookingServiceTest::refundsDifferenceWhenReplacementIsCheaper() {
+    FakeJourneyRepository repository;
+    repository.loadedJourney.id = 42;
+    repository.loadedJourney.totalPrice = 1500;
+    repository.loadedJourney.status = "Paid";
+    repository.loadedJourney.legs = validLegs();
+    repository.lockedLegs = validLegs();
+
+    OperationResult result = JourneyBookingService::rescheduleJourney(
+        42, 7, {11, 12}, repository, now());
+
+    QVERIFY(result.ok);
+    QCOMPARE(repository.creditedAmount, 300.0);
+    QVERIFY(!repository.calls.contains("deductBalance"));
+}
+
+void JourneyBookingServiceTest::rejectsSecondReschedule() {
+    FakeJourneyRepository repository;
+    repository.loadedJourney.id = 42;
+    repository.loadedJourney.totalPrice = 1200;
+    repository.loadedJourney.status = "Paid";
+    repository.loadedJourney.rescheduleCount = 1;
+    repository.loadedJourney.legs = validLegs();
+
+    OperationResult result = JourneyBookingService::rescheduleJourney(
+        42, 7, {11, 12}, repository, now());
+
+    QVERIFY(!result.ok);
+    QCOMPARE(repository.calls.last(), QString("rollback"));
+    QVERIFY(!repository.calls.contains("lockFlights"));
 }
 
 QTEST_MAIN(JourneyBookingServiceTest)
