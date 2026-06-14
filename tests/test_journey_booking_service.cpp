@@ -83,10 +83,13 @@ private slots:
     void returnsFailureWhenCommitFails();
     void returnsExistingJourneyForRepeatedRequest();
     void refundsEverySegmentAsOneJourney();
+    void rejectsRefundForDifferentUser();
     void rollsBackRefundWhenCreditFails();
     void reschedulesWholeJourneyAndChargesDifference();
     void refundsDifferenceWhenReplacementIsCheaper();
     void rejectsSecondReschedule();
+    void rejectsRescheduleForDifferentUser();
+    void rejectsRescheduleThatChangesEndpoints();
 
 private:
     static QDateTime now();
@@ -192,6 +195,7 @@ void JourneyBookingServiceTest::returnsExistingJourneyForRepeatedRequest() {
 void JourneyBookingServiceTest::refundsEverySegmentAsOneJourney() {
     FakeJourneyRepository repository;
     repository.loadedJourney.id = 42;
+    repository.loadedJourney.userId = 7;
     repository.loadedJourney.totalPrice = 1200;
     repository.loadedJourney.status = "Paid";
     repository.loadedJourney.legs = validLegs();
@@ -207,9 +211,27 @@ void JourneyBookingServiceTest::refundsEverySegmentAsOneJourney() {
     }));
 }
 
+void JourneyBookingServiceTest::rejectsRefundForDifferentUser() {
+    FakeJourneyRepository repository;
+    repository.loadedJourney.id = 42;
+    repository.loadedJourney.userId = 8;
+    repository.loadedJourney.totalPrice = 1200;
+    repository.loadedJourney.status = "Paid";
+    repository.loadedJourney.legs = validLegs();
+
+    OperationResult result =
+        JourneyBookingService::refundJourney(42, 7, repository, now());
+
+    QVERIFY(!result.ok);
+    QCOMPARE(repository.calls.last(), QString("rollback"));
+    QVERIFY(!repository.calls.contains("markJourneyAndSegments"));
+    QVERIFY(!repository.calls.contains("creditBalance"));
+}
+
 void JourneyBookingServiceTest::rollsBackRefundWhenCreditFails() {
     FakeJourneyRepository repository;
     repository.loadedJourney.id = 42;
+    repository.loadedJourney.userId = 7;
     repository.loadedJourney.totalPrice = 1200;
     repository.loadedJourney.status = "Paid";
     repository.loadedJourney.legs = validLegs();
@@ -225,6 +247,7 @@ void JourneyBookingServiceTest::rollsBackRefundWhenCreditFails() {
 void JourneyBookingServiceTest::reschedulesWholeJourneyAndChargesDifference() {
     FakeJourneyRepository repository;
     repository.loadedJourney.id = 42;
+    repository.loadedJourney.userId = 7;
     repository.loadedJourney.totalPrice = 1000;
     repository.loadedJourney.status = "Paid";
     repository.loadedJourney.legs = validLegs();
@@ -244,6 +267,7 @@ void JourneyBookingServiceTest::reschedulesWholeJourneyAndChargesDifference() {
 void JourneyBookingServiceTest::refundsDifferenceWhenReplacementIsCheaper() {
     FakeJourneyRepository repository;
     repository.loadedJourney.id = 42;
+    repository.loadedJourney.userId = 7;
     repository.loadedJourney.totalPrice = 1500;
     repository.loadedJourney.status = "Paid";
     repository.loadedJourney.legs = validLegs();
@@ -260,6 +284,7 @@ void JourneyBookingServiceTest::refundsDifferenceWhenReplacementIsCheaper() {
 void JourneyBookingServiceTest::rejectsSecondReschedule() {
     FakeJourneyRepository repository;
     repository.loadedJourney.id = 42;
+    repository.loadedJourney.userId = 7;
     repository.loadedJourney.totalPrice = 1200;
     repository.loadedJourney.status = "Paid";
     repository.loadedJourney.rescheduleCount = 1;
@@ -271,6 +296,41 @@ void JourneyBookingServiceTest::rejectsSecondReschedule() {
     QVERIFY(!result.ok);
     QCOMPARE(repository.calls.last(), QString("rollback"));
     QVERIFY(!repository.calls.contains("lockFlights"));
+}
+
+void JourneyBookingServiceTest::rejectsRescheduleForDifferentUser() {
+    FakeJourneyRepository repository;
+    repository.loadedJourney.id = 42;
+    repository.loadedJourney.userId = 8;
+    repository.loadedJourney.totalPrice = 1200;
+    repository.loadedJourney.status = "Paid";
+    repository.loadedJourney.legs = validLegs();
+
+    OperationResult result = JourneyBookingService::rescheduleJourney(
+        42, 7, {11, 12}, repository, now());
+
+    QVERIFY(!result.ok);
+    QCOMPARE(repository.calls.last(), QString("rollback"));
+    QVERIFY(!repository.calls.contains("lockFlights"));
+}
+
+void JourneyBookingServiceTest::rejectsRescheduleThatChangesEndpoints() {
+    FakeJourneyRepository repository;
+    repository.loadedJourney.id = 42;
+    repository.loadedJourney.userId = 7;
+    repository.loadedJourney.totalPrice = 1200;
+    repository.loadedJourney.status = "Paid";
+    repository.loadedJourney.legs = validLegs();
+    repository.lockedLegs = validLegs();
+    repository.lockedLegs.last().destination =
+        Airport{4, "SZX", "Bao'an", "Shenzhen", 120};
+
+    OperationResult result = JourneyBookingService::rescheduleJourney(
+        42, 7, {11, 12}, repository, now());
+
+    QVERIFY(!result.ok);
+    QCOMPARE(repository.calls.last(), QString("rollback"));
+    QVERIFY(!repository.calls.contains("replaceJourneySegments"));
 }
 
 QTEST_MAIN(JourneyBookingServiceTest)

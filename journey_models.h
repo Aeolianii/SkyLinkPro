@@ -50,6 +50,7 @@ struct JourneySegment {
 
 struct JourneySummary {
     int id = 0;
+    int userId = 0;
     QString journeyNumber;
     QString passengerName;
     double totalPrice = 0.0;

@@ -193,12 +193,15 @@ void CheckInDialog::onConfirm() {
     QSqlDatabase db = DbManager::getConn();
     if(db.open()) {
         QSqlQuery q(db);
-        q.prepare("UPDATE bookings SET seat_row = :r, seat_col = :c, status = 'Checked-in' WHERE id = :bid");
+        q.prepare("UPDATE bookings SET seat_row = :r, seat_col = :c, "
+                  "status = 'Checked-in' WHERE id = :bid AND flight_id = :fid "
+                  "AND status = 'Paid'");
         q.bindValue(":r", m_selectedRow);
         q.bindValue(":c", m_selectedCol);
         q.bindValue(":bid", m_bookingId);
+        q.bindValue(":fid", m_flightId);
 
-        if(q.exec()) {
+        if(q.exec() && q.numRowsAffected() == 1) {
             accept();
         } else {
             QMessageBox::warning(this, "失败", "选座失败，请重试");

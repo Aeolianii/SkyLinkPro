@@ -115,6 +115,9 @@ OperationResult JourneyBookingService::refundJourney(
         return failWithRollback(repository,
                                 error.isEmpty() ? "Journey not found" : error);
     }
+    if (journey.userId != userId) {
+        return failWithRollback(repository, "Journey does not belong to user");
+    }
     if (journey.status == "Refunded" || journey.status == "Replaced") {
         return failWithRollback(repository, "Journey cannot be refunded");
     }
@@ -159,6 +162,9 @@ OperationResult JourneyBookingService::rescheduleJourney(
         return failWithRollback(repository,
                                 error.isEmpty() ? "Journey not found" : error);
     }
+    if (oldJourney.userId != userId) {
+        return failWithRollback(repository, "Journey does not belong to user");
+    }
     if (oldJourney.status == "Refunded" || oldJourney.status == "Replaced" ||
         oldJourney.rescheduleCount >= 1) {
         return failWithRollback(repository, "Journey cannot be rescheduled");
@@ -172,6 +178,12 @@ OperationResult JourneyBookingService::rescheduleJourney(
     if (!orderLockedLegs(newFlightIds, locked, ordered, error) ||
         !JourneySearchService::validateLegs(ordered, now, &error)) {
         return failWithRollback(repository, error);
+    }
+    if (oldJourney.legs.isEmpty() ||
+        ordered.first().origin.id != oldJourney.legs.first().origin.id ||
+        ordered.last().destination.id != oldJourney.legs.last().destination.id) {
+        return failWithRollback(repository,
+                                "Replacement journey must keep the same endpoints");
     }
 
     double newTotal = 0.0;

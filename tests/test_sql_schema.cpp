@@ -9,6 +9,7 @@ private slots:
     void resetScriptDefinesJourneySchema();
     void repositoryUsesAtomicSql();
     void flightServiceLoadsAirportCandidates();
+    void checkInClaimsOnlyAnActiveMatchingSegment();
 };
 
 void SqlSchemaTest::resetScriptDefinesJourneySchema() {
@@ -78,6 +79,25 @@ void SqlSchemaTest::flightServiceLoadsAirportCandidates() {
     for (const QString& fragment : required) {
         QVERIFY2(source.contains(fragment),
                  qPrintable("Missing flight service fragment: " + fragment));
+    }
+}
+
+void SqlSchemaTest::checkInClaimsOnlyAnActiveMatchingSegment() {
+    QFile file(QStringLiteral(SKYLINK_SOURCE_DIR) + "/checkin_dialog.cpp");
+    QVERIFY2(file.open(QIODevice::ReadOnly | QIODevice::Text),
+             qPrintable(file.errorString()));
+    QString source = QString::fromUtf8(file.readAll()).toUpper();
+
+    const QStringList required{
+        "WHERE ID = :BID",
+        "AND FLIGHT_ID = :FID",
+        "AND STATUS = 'PAID'",
+        "Q.BINDVALUE(\":FID\", M_FLIGHTID)",
+        "Q.NUMROWSAFFECTED() == 1"
+    };
+    for (const QString& fragment : required) {
+        QVERIFY2(source.contains(fragment),
+                 qPrintable("Missing check-in safety fragment: " + fragment));
     }
 }
 

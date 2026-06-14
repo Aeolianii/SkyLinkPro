@@ -197,7 +197,7 @@ bool QtSqlJourneyRepository::insertSegment(
 bool QtSqlJourneyRepository::loadJourneyForUpdate(
     int journeyId, JourneySummary& journey, QString& error) {
     QSqlQuery query(m_db);
-    query.prepare("SELECT id, journey_number, passenger_name, total_price, "
+    query.prepare("SELECT id, user_id, journey_number, passenger_name, total_price, "
                   "status, reschedule_count, current_revision "
                   "FROM journeys WHERE id=:id FOR UPDATE");
     query.bindValue(":id", journeyId);
@@ -206,6 +206,7 @@ bool QtSqlJourneyRepository::loadJourneyForUpdate(
         return false;
     }
     journey.id = query.value("id").toInt();
+    journey.userId = query.value("user_id").toInt();
     journey.journeyNumber = query.value("journey_number").toString();
     journey.passengerName = query.value("passenger_name").toString();
     journey.totalPrice = query.value("total_price").toDouble();
