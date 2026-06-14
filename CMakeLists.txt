@@ -47,6 +47,14 @@ add_executable(SkyLinkPro
   reschedule_dialog.h
   flight_service.h
   flight_service.cpp
+  journey_models.h
+  journey_search_service.h
+  journey_search_service.cpp
+  journey_repository.h
+  journey_booking_service.h
+  journey_booking_service.cpp
+  qt_sql_journey_repository.h
+  qt_sql_journey_repository.cpp
   passenger_confirm_dialog.h
   passenger_confirm_dialog.cpp
   admin_window.ui

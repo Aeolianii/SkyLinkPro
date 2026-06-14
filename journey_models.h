@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QList>
 #include <QString>
+#include <optional>
 
 enum class JourneySortMode { Recommended, LowestPrice, ShortestDuration };
 
@@ -36,6 +37,17 @@ struct JourneyPlan {
     double recommendationScore = 0.0;
 };
 
+struct JourneySegment {
+    int bookingId = 0;
+    int revision = 1;
+    int segmentOrder = 0;
+    FlightLeg flight;
+    std::optional<int> seatRow;
+    std::optional<int> seatCol;
+    QString status;
+    double price = 0.0;
+};
+
 struct JourneySummary {
     int id = 0;
     QString journeyNumber;
@@ -43,7 +55,9 @@ struct JourneySummary {
     double totalPrice = 0.0;
     QString status;
     int rescheduleCount = 0;
+    int currentRevision = 1;
     QList<FlightLeg> legs;
+    QList<JourneySegment> segments;
 };
 
 struct BookingRequest {

@@ -7,6 +7,7 @@ class SqlSchemaTest : public QObject {
 
 private slots:
     void resetScriptDefinesJourneySchema();
+    void repositoryUsesAtomicSql();
 };
 
 void SqlSchemaTest::resetScriptDefinesJourneySchema() {
@@ -25,7 +26,9 @@ void SqlSchemaTest::resetScriptDefinesJourneySchema() {
         "UNIQUE (REQUEST_ID)",
         "JOURNEY_ID INT NOT NULL",
         "SEGMENT_ORDER TINYINT NOT NULL",
-        "UNIQUE (JOURNEY_ID, SEGMENT_ORDER)",
+        "CURRENT_REVISION TINYINT NOT NULL",
+        "REVISION TINYINT NOT NULL",
+        "UNIQUE (JOURNEY_ID, REVISION, SEGMENT_ORDER)",
         "UNIQUE (FLIGHT_ID, SEAT_ROW, SEAT_COL)",
         "SEAT_ROW INT DEFAULT NULL",
         "SEAT_COL INT DEFAULT NULL"
@@ -33,6 +36,27 @@ void SqlSchemaTest::resetScriptDefinesJourneySchema() {
 
     for (const QString& fragment : required) {
         QVERIFY2(sql.contains(fragment), qPrintable("Missing SQL fragment: " + fragment));
+    }
+}
+
+void SqlSchemaTest::repositoryUsesAtomicSql() {
+    QFile file(QStringLiteral(SKYLINK_SOURCE_DIR) + "/qt_sql_journey_repository.cpp");
+    QVERIFY2(file.open(QIODevice::ReadOnly | QIODevice::Text),
+             qPrintable(file.errorString()));
+    QString source = QString::fromUtf8(file.readAll()).toUpper();
+
+    const QStringList required{
+        "FOR UPDATE",
+        "BALANCE >= :AMOUNT",
+        "NUMROWSAFFECTED()",
+        "INSERT INTO JOURNEYS",
+        "INSERT INTO BOOKINGS",
+        "SEGMENT_ORDER",
+        "DB.COMMIT()"
+    };
+    for (const QString& fragment : required) {
+        QVERIFY2(source.contains(fragment),
+                 qPrintable("Missing repository fragment: " + fragment));
     }
 }
 

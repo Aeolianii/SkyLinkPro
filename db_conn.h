@@ -46,6 +46,7 @@ public:
     static void removeConn(QSqlDatabase& db) {
         QString connName = db.connectionName();
         db.close();
+        db = QSqlDatabase();
         QSqlDatabase::removeDatabase(connName);
     }
 };
